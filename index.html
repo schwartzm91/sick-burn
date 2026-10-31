@@ -574,7 +574,7 @@ function getDeadline(week) {
 }
 
 function isLocked(week) {
-  return new Date() >= getDeadline(week);
+  return false; // deadline removed — picks always open
 }
 
 function timeUntilDeadline(week) {
