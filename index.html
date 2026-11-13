@@ -567,14 +567,14 @@ function parlayDecimal(picks) {
 
 function getDeadline(week) {
   // 2026 NFL season: Week 1 starts Sept 10.
-  // Saturday 9 AM ET deadline for each week
-  const base = new Date(2026, 8, 12, 9, 0, 0); // Sept 12 2026 Sat 9 AM
+  // Sunday 9 AM ET deadline for each week
+  const base = new Date(2026, 8, 13, 9, 0, 0); // Sept 13 2026 Sun 9 AM
   base.setDate(base.getDate() + (week - 1) * 7);
   return base;
 }
 
 function isLocked(week) {
-  return false; // deadline removed — picks always open
+  return new Date() >= getDeadline(week);
 }
 
 function timeUntilDeadline(week) {
@@ -836,11 +836,11 @@ function PicksTab({ data, update, weekData }) {
       {locked ? (
         <div className="deadline-banner">
           <div className="deadline-text">⏰ PICKS ARE LOCKED</div>
-          <div style={{fontSize:12,color:'var(--text2)',marginTop:4}}>Deadline passed: Saturday 9:00 AM</div>
+          <div style={{fontSize:12,color:'var(--text2)',marginTop:4}}>Deadline passed: Sunday 9:00 AM</div>
         </div>
       ) : (
         <div className="deadline-banner" style={{background:'linear-gradient(135deg, #ffc10720 0%, #ff980020 100%)', borderColor:'var(--gold)'}}>
-          <div className="deadline-text" style={{color:'var(--gold)'}}>⏰ DEADLINE: SATURDAY 9:00 AM</div>
+          <div className="deadline-text" style={{color:'var(--gold)'}}>⏰ DEADLINE: SUNDAY 9:00 AM</div>
           <div className="countdown">{countdown}</div>
         </div>
       )}
