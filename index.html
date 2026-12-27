@@ -668,6 +668,7 @@ function saveData(data) {
 function App() {
   const [data, setData] = useState(null);
   const [tab, setTab] = useState('picks');
+  const [viewWeek, setViewWeek] = useState(null); // week shown on the Weeks tab (null = current)
   const [loading, setLoading] = useState(true);
 
   // Listen to Firebase for real-time updates
@@ -710,7 +711,7 @@ function App() {
 
   const tabs = [
     { id: 'picks', icon: '🏈', label: 'Submit' },
-    { id: 'weekly', icon: '📋', label: 'This Week' },
+    { id: 'weekly', icon: '📋', label: 'Weeks' },
     { id: 'dashboard', icon: '📊', label: 'Season' },
     { id: 'leaderboard', icon: '🏆', label: 'Board' },
     { id: 'admin', icon: '⚙️', label: 'Admin' },
@@ -734,8 +735,8 @@ function App() {
 
       <div className="container">
         {tab === 'picks' && <PicksTab data={data} update={update} weekData={weekData} />}
-        {tab === 'weekly' && <WeeklyTab data={data} weekData={weekData} />}
-        {tab === 'dashboard' && <DashboardTab data={data} />}
+        {tab === 'weekly' && <WeeklyTab data={data} week={viewWeek || data.currentWeek} setWeek={setViewWeek} />}
+        {tab === 'dashboard' && <DashboardTab data={data} onOpenWeek={w => { setViewWeek(parseInt(w)); setTab('weekly'); window.scrollTo(0, 0); }} />}
         {tab === 'leaderboard' && <LeaderboardTab data={data} />}
         {tab === 'admin' && <AdminTab data={data} update={update} />}
       </div>
@@ -981,8 +982,25 @@ function PicksTab({ data, update, weekData }) {
 }
 
 // ─── WEEKLY TAB ───────────────────────────────────────────────
-function WeeklyTab({ data, weekData }) {
+function WeeklyTab({ data, week, setWeek }) {
+  const weekData = data.weeks[week] || { picks: [], result: null, payout: 0 };
   const picks = weekData.picks || [];
+  const isCurrent = week === data.currentWeek;
+  // Every week that has picks, plus the current week, newest first
+  const weekOptions = Array.from(new Set(
+    Object.keys(data.weeks)
+      .filter(w => data.weeks[w] && (data.weeks[w].picks || []).length > 0)
+      .map(w => parseInt(w))
+      .concat([data.currentWeek])
+  )).sort((a, b) => b - a);
+  const weekLabel = (w) => {
+    const wp = (data.weeks[w] && data.weeks[w].picks) || [];
+    if (wp.length === 0) return '';
+    if (wp.some(p => p.result === 'pending')) return ' — in progress';
+    const hit = wp.every(p => p.result === 'won' || p.result === 'push');
+    const wins = wp.filter(p => p.result === 'won').length;
+    return ` — ${hit ? 'HIT' : 'busted'} (${wins}/${wp.length})`;
+  };
   const hasResults = picks.some(p => p.result !== 'pending');
   const allDecided = picks.length > 0 && picks.every(p => p.result !== 'pending');
   const parlayHit = allDecided && picks.every(p => p.result === 'won' || p.result === 'push');
@@ -991,6 +1009,18 @@ function WeeklyTab({ data, weekData }) {
 
   return (
     <div>
+      {/* Week picker — anyone can look back at any week */}
+      <div className="card">
+        <div className="form-group" style={{marginBottom:0}}>
+          <label className="form-label">View Week</label>
+          <select value={week} onChange={e => setWeek(parseInt(e.target.value))}>
+            {weekOptions.map(w => (
+              <option key={w} value={w}>Week {w}{w === data.currentWeek ? ' (current)' : ''}{weekLabel(w)}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
       {/* Parlay summary */}
       {picks.length > 0 && (() => {
         const hasBookOdds = weekData.bookOdds && weekData.bookOdds !== 0;
@@ -1018,7 +1048,7 @@ function WeeklyTab({ data, weekData }) {
       })()}
 
       <div className="card">
-        <div className="card-title">📋 Week {data.currentWeek} Picks</div>
+        <div className="card-title">📋 Week {week} Picks</div>
         {picks.length === 0 ? (
           <div className="empty">
             <div className="empty-icon">🏈</div>
@@ -1044,8 +1074,8 @@ function WeeklyTab({ data, weekData }) {
         )}
       </div>
 
-      {/* Missing */}
-      {data.players.filter(p => !picks.map(pk => pk.player).includes(p)).length > 0 && (
+      {/* Missing — only relevant while the current week is still open */}
+      {isCurrent && !hasResults && data.players.filter(p => !picks.map(pk => pk.player).includes(p)).length > 0 && (
         <div className="card">
           <div className="card-title" style={{color:'var(--red)'}}>⚠️ Still Missing</div>
           {data.players.filter(p => !picks.map(pk => pk.player).includes(p)).map(p => (
@@ -1077,7 +1107,7 @@ function WeeklyTab({ data, weekData }) {
 const TOTAL_WEEKS = 17; // Week 2 through Week 18
 const COST_PER_PERSON = 85; // 17 weeks × $5
 
-function DashboardTab({ data }) {
+function DashboardTab({ data, onOpenWeek }) {
   const numPlayers = data.players.length;
   const weeksPlayed = Object.keys(data.weeks).filter(w => {
     const wd = data.weeks[w];
@@ -1159,6 +1189,7 @@ function DashboardTab({ data }) {
 
       <div className="card">
         <div className="card-title">📅 Weekly History</div>
+        <div style={{fontSize:11,color:'var(--text2)',margin:'-4px 0 8px'}}>Tap a week to see everyone's picks and results</div>
         {Object.keys(data.weeks).sort((a,b) => b - a).map(w => {
           const wd = data.weeks[w];
           const picks = wd.picks || [];
@@ -1169,7 +1200,7 @@ function DashboardTab({ data }) {
           const losses = picks.filter(p => p.result === 'lost').length;
           const pushes = picks.filter(p => p.result === 'push').length;
           return (
-            <div className="week-row" key={w}>
+            <div className="week-row" key={w} style={{cursor:'pointer'}} onClick={() => onOpenWeek && onOpenWeek(w)} title="Tap to see this week's picks">
               <div className="week-num">WK {w}</div>
               <div className="week-odds">
                 <div>{formatOdds(combinedParlayOdds(picks))}</div>
